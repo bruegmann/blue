@@ -1,5 +1,11 @@
 # blue-web
 
+## 1.39.0
+
+### Minor Changes
+
+- Quick Look can show a hover card first: wrap a link in `<bl-quick-look-hover-card-trigger>` and put a `<bl-quick-look-trigger>` into `<bl-quick-look-hover-card-content>`. The link stays clickable and isn't covered by the overlay; the Quick Look opens from the button in the card. Without the new parts, Quick Look behaves as before.
+
 ## 1.38.0
 
 ### Minor Changes

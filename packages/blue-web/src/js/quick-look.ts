@@ -1,4 +1,5 @@
 import { dialog, type DialogApi } from "@ui-sdk/core/dialog"
+import { hoverCard } from "@ui-sdk/core/hover-card"
 import { createParts, wrappedButton, type DialogEvents, type UiDialogElement } from "@ui-sdk/web"
 
 export type QuickLookElement<Payload = unknown> = UiDialogElement<Payload>
@@ -11,6 +12,24 @@ const owners = new WeakMap<HTMLElement, HTMLElement>()
 
 function ownedPart(root: HTMLElement, selector: string): HTMLElement | undefined {
     return [...root.querySelectorAll<HTMLElement>(selector)].find((part) => part.closest("bl-quick-look") === root)
+}
+
+function hoverCardOf(root: HTMLElement): (HTMLElement & { api?: { close: () => boolean } }) | undefined {
+    return ownedPart(root, "bl-quick-look-hover-card")
+}
+
+function hoverCardLink(root: HTMLElement): HTMLElement | undefined {
+    const card = hoverCardOf(root)
+    const trigger =
+        card &&
+        [...card.querySelectorAll<HTMLElement>("bl-quick-look-hover-card-trigger")].find(
+            (part) => part.closest("bl-quick-look-hover-card") === card
+        )
+    return (trigger && wrappedButton(trigger)) ?? undefined
+}
+
+function inHoverCard(trigger: HTMLElement): boolean {
+    return trigger.closest("bl-quick-look-hover-card-content") !== null
 }
 
 function contentOf(root: HTMLElement): HTMLElement | undefined {
@@ -110,7 +129,7 @@ function bindHover(root: HTMLElement, api: DialogApi): () => void {
                 }
                 // The modal covers the trigger, so preserve its hit region before opening.
                 triggerBounds = button.getBoundingClientRect()
-                returnTargets.set(root, button)
+                returnTargets.set(root, (inHoverCard(trigger) && hoverCardLink(root)) || button)
                 hoverOpen = true
                 api.setOpen(true)
                 if (!api.isOpen()) hoverOpen = false
@@ -134,7 +153,10 @@ function bindHover(root: HTMLElement, api: DialogApi): () => void {
         (event) => {
             const trigger = eventPart(event, "bl-quick-look-trigger")
             if (!trigger) return
-            returnTargets.delete(root)
+            // The hover card closes when the modal opens, so focus returns to its link instead.
+            const link = inHoverCard(trigger) ? hoverCardLink(root) : undefined
+            if (link) returnTargets.set(root, link)
+            else returnTargets.delete(root)
             activate()
         },
         { ...options, capture: true }
@@ -183,7 +205,11 @@ function bindHover(root: HTMLElement, api: DialogApi): () => void {
             cancelOpen()
             cancelClose()
             queueMicrotask(() => {
-                if (listeners.signal.aborted || api.isOpen()) return
+                if (listeners.signal.aborted) return
+                if (api.isOpen()) {
+                    hoverCardOf(root)?.api?.close()
+                    return
+                }
                 hoverOpen = false
                 blockedUntilExit = pointer !== undefined && containsPoint(triggerBounds, pointer)
             })
@@ -254,6 +280,38 @@ export const {
     Close: QuickLookClose
 } = parts
 
+const hoverCardParts = createParts(hoverCard, {
+    root: {
+        tag: "bl-quick-look-hover-card",
+        display: "contents",
+        state: {
+            open: {
+                get: (api) => api.isOpen(),
+                set: (api, value: boolean) => api.setOpen(value)
+            }
+        },
+        api: ["isOpen", "setOpen", "open", "close", "toggle", "focus"],
+        render: (card) => {
+            if (!card.hasAttribute("delay")) card.setAttribute("delay", "300")
+        }
+    },
+    trigger: { tag: "bl-quick-look-hover-card-trigger", target: wrappedButton, display: "contents" },
+    content: {
+        tag: "bl-quick-look-hover-card-content",
+        render: (content) => {
+            if (!content.hasAttribute("side")) content.setAttribute("side", "right")
+        }
+    },
+    arrow: "bl-quick-look-hover-card-arrow"
+})
+
+export const {
+    Root: QuickLookHoverCard,
+    Trigger: QuickLookHoverCardTrigger,
+    Content: QuickLookHoverCardContent,
+    Arrow: QuickLookHoverCardArrow
+} = hoverCardParts
+
 declare global {
     interface HTMLElementTagNameMap {
         "bl-quick-look": QuickLookElement
@@ -263,5 +321,9 @@ declare global {
         "bl-quick-look-title": HTMLElement
         "bl-quick-look-description": HTMLElement
         "bl-quick-look-close": HTMLElement
+        "bl-quick-look-hover-card": HTMLElement
+        "bl-quick-look-hover-card-trigger": HTMLElement
+        "bl-quick-look-hover-card-content": HTMLElement
+        "bl-quick-look-hover-card-arrow": HTMLElement
     }
 }

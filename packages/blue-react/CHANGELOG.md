@@ -1,5 +1,12 @@
 # blue-react
 
+## 13.1.10
+
+### Patch Changes
+
+- Updated dependencies []:
+    - blue-web@1.39.0
+
 ## 13.1.9
 
 ### Patch Changes
