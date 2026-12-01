@@ -2918,12 +2918,12 @@ Constructor exports are `undefined` when imported without browser globals.
 ### Compose
 
 ```html
-<bl-quick-look class="blue-quick-look">
+<bl-quick-look>
     <bl-quick-look-trigger>
         <button type="button" class="btn blue-btn-soft-secondary" aria-label="Preview project notes">Preview</button>
     </bl-quick-look-trigger>
     <bl-quick-look-backdrop hidden></bl-quick-look-backdrop>
-    <bl-quick-look-content hidden>
+    <bl-quick-look-content class="blue-quick-look" hidden>
         <header class="hstack p-3">
             <div>
                 <bl-quick-look-title as-child>
@@ -2949,6 +2949,13 @@ Constructor exports are `undefined` when imported without browser globals.
 Use one root per preview and give each trigger an accessible name. Provide a
 title to name the dialog and an accessible name for an icon-only Close button.
 Keep the content and backdrop `hidden` until their elements upgrade.
+
+The backdrop and content render into `document.body` (or the shadow root the
+root lives in), so they inherit no styles from the trigger's context, like a
+heading's `font-size`, and events inside them don't bubble through the
+trigger's ancestors. Set `container="selector"` on `<bl-quick-look>` to render
+them into another element instead. Put classes for the dialog, like
+`blue-quick-look`, on `<bl-quick-look-content>`, not on the root.
 
 The elements use light DOM and ship no visual styles. Consumers control their
 layout and appearance with CSS, including preserving `[hidden] { display: none; }`

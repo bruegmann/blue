@@ -6,9 +6,26 @@ export type QuickLookEvents<Payload = unknown> = DialogEvents<Payload>
 
 const instances = new Map<HTMLElement, DialogApi>()
 const returnTargets = new WeakMap<HTMLElement, HTMLElement>()
+const contents = new WeakMap<HTMLElement, HTMLElement>()
+const owners = new WeakMap<HTMLElement, HTMLElement>()
 
 function ownedPart(root: HTMLElement, selector: string): HTMLElement | undefined {
     return [...root.querySelectorAll<HTMLElement>(selector)].find((part) => part.closest("bl-quick-look") === root)
+}
+
+function contentOf(root: HTMLElement): HTMLElement | undefined {
+    return contents.get(root) ?? ownedPart(root, "bl-quick-look-content")
+}
+
+function portalTarget(root: HTMLElement): Element | DocumentFragment {
+    const tree = root.getRootNode()
+    const selector = root.getAttribute("container")
+    if (selector) {
+        const scope = tree instanceof ShadowRoot || tree instanceof Document ? tree : root.ownerDocument
+        const target = scope.querySelector(selector) ?? root.ownerDocument.querySelector(selector)
+        if (target) return target
+    }
+    return tree instanceof ShadowRoot ? tree : root.ownerDocument.body
 }
 
 function bindHover(root: HTMLElement, api: DialogApi): () => void {
@@ -88,7 +105,7 @@ function bindHover(root: HTMLElement, api: DialogApi): () => void {
                     anyOpen()
                 )
                     return
-                if (!ownedPart(root, "bl-quick-look-content")) {
+                if (!contentOf(root)) {
                     throw new Error("Quick Look requires a bl-quick-look-content part.")
                 }
                 // The modal covers the trigger, so preserve its hit region before opening.
@@ -124,10 +141,10 @@ function bindHover(root: HTMLElement, api: DialogApi): () => void {
     )
 
     for (const type of ["pointerdown", "keydown"]) {
-        root.addEventListener(
+        document.addEventListener(
             type,
             (event) => {
-                if (eventPart(event, "bl-quick-look-content")) activate()
+                if (event.target instanceof Node && contentOf(root)?.contains(event.target)) activate()
             },
             { ...options, capture: true }
         )
@@ -141,7 +158,7 @@ function bindHover(root: HTMLElement, api: DialogApi): () => void {
             const overTrigger = containsPoint(triggerBounds, event)
             if (!overTrigger) blockedUntilExit = false
             if (!hoverOpen) return
-            const content = ownedPart(root, "bl-quick-look-content")
+            const content = contentOf(root)
             if (overTrigger || containsPoint(content?.getBoundingClientRect(), event)) cancelClose()
             else scheduleClose()
         },
@@ -179,6 +196,7 @@ function bindHover(root: HTMLElement, api: DialogApi): () => void {
         activate()
         instances.delete(root)
         returnTargets.delete(root)
+        contents.delete(root)
     }
 }
 
@@ -193,14 +211,25 @@ const parts = createParts(dialog, {
             }
         },
         api: ["isOpen", "setOpen", "open", "close", "toggle", "getPayload", "focus"],
-        render: (root, instance) => bindHover(root, instance.api)
+        render: (root, instance) => bindHover(root, instance.api),
+        // Rendering in place would inherit the trigger's styles and bubble events through its ancestors.
+        portal: {
+            slots: ["backdrop", "content"],
+            container: (root, part) => {
+                if (part.slot === "content") {
+                    contents.set(root, part.el)
+                    owners.set(part.el, root)
+                }
+                return portalTarget(root)
+            }
+        }
     },
     trigger: { tag: "bl-quick-look-trigger", target: wrappedButton, display: "contents" },
     backdrop: "bl-quick-look-backdrop",
     content: {
         tag: "bl-quick-look-content",
         context: (content) => {
-            const root = content.closest<HTMLElement>("bl-quick-look")
+            const root = owners.get(content) ?? content.closest<HTMLElement>("bl-quick-look")
             return {
                 finalFocus: () => {
                     if (!root) return

@@ -1,5 +1,11 @@
 # blue-web
 
+## 1.38.0
+
+### Minor Changes
+
+- Quick Look renders its backdrop and content into `document.body` instead of next to the trigger, so they no longer inherit styles (like `font-size`) from the trigger's context or bubble events through its ancestors. Use `container="selector"` on `<bl-quick-look>` to choose another target. **Breaking:** the `blue-quick-look` theme class now belongs on `<bl-quick-look-content>` instead of `<bl-quick-look>`.
+
 ## 1.37.1
 
 ### Patch Changes
