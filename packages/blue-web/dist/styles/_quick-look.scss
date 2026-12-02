@@ -83,16 +83,16 @@ bl-quick-look-hover-card-content:is([data-starting-style], [data-ending-style]) 
 
 bl-quick-look-hover-card-content.blue-quick-look-hover-card {
     max-width: min(20rem, calc(100vw - 2rem));
-    border: var(--bs-border-width) var(--bs-border-style) var(--bs-border-color);
-    border-radius: var(--bs-border-radius);
-    background-color: var(--bs-body-bg);
-    color: var(--bs-body-color);
-    box-shadow: var(--bs-box-shadow);
+    border: var(--border-width) var(--border-style) var(--border-color);
+    border-radius: var(--radius-5);
+    background-color: var(--bg-body);
+    color: var(--fg-body);
+    box-shadow: var(--box-shadow);
 }
 
 bl-quick-look-content.blue-quick-look {
-    border: var(--bs-border-width) var(--bs-border-style) var(--bs-border-color);
-    border-radius: var(--bs-border-radius-lg);
-    background-color: var(--bs-body-bg);
-    box-shadow: var(--bs-box-shadow-lg);
+    border: var(--border-width) var(--border-style) var(--border-color);
+    border-radius: var(--radius-7);
+    background-color: var(--bg-body);
+    box-shadow: var(--box-shadow-lg);
 }
