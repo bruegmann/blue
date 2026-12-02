@@ -1,5 +1,17 @@
 # blue-web
 
+## 1.39.0
+
+### Minor Changes
+
+- Quick Look can show a hover card first: wrap a link in `<bl-quick-look-hover-card-trigger>` and put a `<bl-quick-look-trigger>` into `<bl-quick-look-hover-card-content>`. The link stays clickable and isn't covered by the overlay; the Quick Look opens from the button in the card. Without the new parts, Quick Look behaves as before.
+
+## 1.38.0
+
+### Minor Changes
+
+- Quick Look renders its backdrop and content into `document.body` instead of next to the trigger, so they no longer inherit styles (like `font-size`) from the trigger's context or bubble events through its ancestors. Use `container="selector"` on `<bl-quick-look>` to choose another target. **Breaking:** the `blue-quick-look` theme class now belongs on `<bl-quick-look-content>` instead of `<bl-quick-look>`.
+
 ## 1.37.1
 
 ### Patch Changes

@@ -1,4 +1,5 @@
 import { dialog, type DialogApi } from "@ui-sdk/core/dialog"
+import { hoverCard } from "@ui-sdk/core/hover-card"
 import { createParts, wrappedButton, type DialogEvents, type UiDialogElement } from "@ui-sdk/web"
 
 export type QuickLookElement<Payload = unknown> = UiDialogElement<Payload>
@@ -6,9 +7,44 @@ export type QuickLookEvents<Payload = unknown> = DialogEvents<Payload>
 
 const instances = new Map<HTMLElement, DialogApi>()
 const returnTargets = new WeakMap<HTMLElement, HTMLElement>()
+const contents = new WeakMap<HTMLElement, HTMLElement>()
+const owners = new WeakMap<HTMLElement, HTMLElement>()
 
 function ownedPart(root: HTMLElement, selector: string): HTMLElement | undefined {
     return [...root.querySelectorAll<HTMLElement>(selector)].find((part) => part.closest("bl-quick-look") === root)
+}
+
+function hoverCardOf(root: HTMLElement): (HTMLElement & { api?: { close: () => boolean } }) | undefined {
+    return ownedPart(root, "bl-quick-look-hover-card")
+}
+
+function hoverCardLink(root: HTMLElement): HTMLElement | undefined {
+    const card = hoverCardOf(root)
+    const trigger =
+        card &&
+        [...card.querySelectorAll<HTMLElement>("bl-quick-look-hover-card-trigger")].find(
+            (part) => part.closest("bl-quick-look-hover-card") === card
+        )
+    return (trigger && wrappedButton(trigger)) ?? undefined
+}
+
+function inHoverCard(trigger: HTMLElement): boolean {
+    return trigger.closest("bl-quick-look-hover-card-content") !== null
+}
+
+function contentOf(root: HTMLElement): HTMLElement | undefined {
+    return contents.get(root) ?? ownedPart(root, "bl-quick-look-content")
+}
+
+function portalTarget(root: HTMLElement): Element | DocumentFragment {
+    const tree = root.getRootNode()
+    const selector = root.getAttribute("container")
+    if (selector) {
+        const scope = tree instanceof ShadowRoot || tree instanceof Document ? tree : root.ownerDocument
+        const target = scope.querySelector(selector) ?? root.ownerDocument.querySelector(selector)
+        if (target) return target
+    }
+    return tree instanceof ShadowRoot ? tree : root.ownerDocument.body
 }
 
 function bindHover(root: HTMLElement, api: DialogApi): () => void {
@@ -88,12 +124,12 @@ function bindHover(root: HTMLElement, api: DialogApi): () => void {
                     anyOpen()
                 )
                     return
-                if (!ownedPart(root, "bl-quick-look-content")) {
+                if (!contentOf(root)) {
                     throw new Error("Quick Look requires a bl-quick-look-content part.")
                 }
                 // The modal covers the trigger, so preserve its hit region before opening.
                 triggerBounds = button.getBoundingClientRect()
-                returnTargets.set(root, button)
+                returnTargets.set(root, (inHoverCard(trigger) && hoverCardLink(root)) || button)
                 hoverOpen = true
                 api.setOpen(true)
                 if (!api.isOpen()) hoverOpen = false
@@ -117,17 +153,20 @@ function bindHover(root: HTMLElement, api: DialogApi): () => void {
         (event) => {
             const trigger = eventPart(event, "bl-quick-look-trigger")
             if (!trigger) return
-            returnTargets.delete(root)
+            // The hover card closes when the modal opens, so focus returns to its link instead.
+            const link = inHoverCard(trigger) ? hoverCardLink(root) : undefined
+            if (link) returnTargets.set(root, link)
+            else returnTargets.delete(root)
             activate()
         },
         { ...options, capture: true }
     )
 
     for (const type of ["pointerdown", "keydown"]) {
-        root.addEventListener(
+        document.addEventListener(
             type,
             (event) => {
-                if (eventPart(event, "bl-quick-look-content")) activate()
+                if (event.target instanceof Node && contentOf(root)?.contains(event.target)) activate()
             },
             { ...options, capture: true }
         )
@@ -141,7 +180,7 @@ function bindHover(root: HTMLElement, api: DialogApi): () => void {
             const overTrigger = containsPoint(triggerBounds, event)
             if (!overTrigger) blockedUntilExit = false
             if (!hoverOpen) return
-            const content = ownedPart(root, "bl-quick-look-content")
+            const content = contentOf(root)
             if (overTrigger || containsPoint(content?.getBoundingClientRect(), event)) cancelClose()
             else scheduleClose()
         },
@@ -166,7 +205,11 @@ function bindHover(root: HTMLElement, api: DialogApi): () => void {
             cancelOpen()
             cancelClose()
             queueMicrotask(() => {
-                if (listeners.signal.aborted || api.isOpen()) return
+                if (listeners.signal.aborted) return
+                if (api.isOpen()) {
+                    hoverCardOf(root)?.api?.close()
+                    return
+                }
                 hoverOpen = false
                 blockedUntilExit = pointer !== undefined && containsPoint(triggerBounds, pointer)
             })
@@ -179,6 +222,7 @@ function bindHover(root: HTMLElement, api: DialogApi): () => void {
         activate()
         instances.delete(root)
         returnTargets.delete(root)
+        contents.delete(root)
     }
 }
 
@@ -193,14 +237,25 @@ const parts = createParts(dialog, {
             }
         },
         api: ["isOpen", "setOpen", "open", "close", "toggle", "getPayload", "focus"],
-        render: (root, instance) => bindHover(root, instance.api)
+        render: (root, instance) => bindHover(root, instance.api),
+        // Rendering in place would inherit the trigger's styles and bubble events through its ancestors.
+        portal: {
+            slots: ["backdrop", "content"],
+            container: (root, part) => {
+                if (part.slot === "content") {
+                    contents.set(root, part.el)
+                    owners.set(part.el, root)
+                }
+                return portalTarget(root)
+            }
+        }
     },
     trigger: { tag: "bl-quick-look-trigger", target: wrappedButton, display: "contents" },
     backdrop: "bl-quick-look-backdrop",
     content: {
         tag: "bl-quick-look-content",
         context: (content) => {
-            const root = content.closest<HTMLElement>("bl-quick-look")
+            const root = owners.get(content) ?? content.closest<HTMLElement>("bl-quick-look")
             return {
                 finalFocus: () => {
                     if (!root) return
@@ -225,6 +280,38 @@ export const {
     Close: QuickLookClose
 } = parts
 
+const hoverCardParts = createParts(hoverCard, {
+    root: {
+        tag: "bl-quick-look-hover-card",
+        display: "contents",
+        state: {
+            open: {
+                get: (api) => api.isOpen(),
+                set: (api, value: boolean) => api.setOpen(value)
+            }
+        },
+        api: ["isOpen", "setOpen", "open", "close", "toggle", "focus"],
+        render: (card) => {
+            if (!card.hasAttribute("delay")) card.setAttribute("delay", "300")
+        }
+    },
+    trigger: { tag: "bl-quick-look-hover-card-trigger", target: wrappedButton, display: "contents" },
+    content: {
+        tag: "bl-quick-look-hover-card-content",
+        render: (content) => {
+            if (!content.hasAttribute("side")) content.setAttribute("side", "right")
+        }
+    },
+    arrow: "bl-quick-look-hover-card-arrow"
+})
+
+export const {
+    Root: QuickLookHoverCard,
+    Trigger: QuickLookHoverCardTrigger,
+    Content: QuickLookHoverCardContent,
+    Arrow: QuickLookHoverCardArrow
+} = hoverCardParts
+
 declare global {
     interface HTMLElementTagNameMap {
         "bl-quick-look": QuickLookElement
@@ -234,5 +321,9 @@ declare global {
         "bl-quick-look-title": HTMLElement
         "bl-quick-look-description": HTMLElement
         "bl-quick-look-close": HTMLElement
+        "bl-quick-look-hover-card": HTMLElement
+        "bl-quick-look-hover-card-trigger": HTMLElement
+        "bl-quick-look-hover-card-content": HTMLElement
+        "bl-quick-look-hover-card-arrow": HTMLElement
     }
 }
