@@ -2456,13 +2456,8 @@ Constructor exports are `undefined` when imported without browser globals.
         <button type="button" class="btn" aria-label="Preview project notes">Preview</button>
     </bl-quick-look-trigger>
     <bl-quick-look-backdrop hidden></bl-quick-look-backdrop>
-<<<<<<< HEAD
-    <bl-quick-look-content hidden>
-        <header class="hstack p-5">
-=======
     <bl-quick-look-content class="blue-quick-look" hidden>
-        <header class="hstack p-3">
->>>>>>> main
+        <header class="hstack p-5">
             <div>
                 <bl-quick-look-title as-child>
                     <h2 class="h3">Project notes</h2>
