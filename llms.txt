@@ -2911,19 +2911,21 @@ If your logo has another width than height, you can also use a combination of `-
 Composable, headless Web Components built on ui-sdk's dialog primitive.
 
 The module also exports `QuickLook`, `QuickLookTrigger`, `QuickLookBackdrop`,
-`QuickLookContent`, `QuickLookTitle`, `QuickLookDescription`, and `QuickLookClose`
-element constructors, plus the `QuickLookElement` and `QuickLookEvents` types.
+`QuickLookContent`, `QuickLookTitle`, `QuickLookDescription`, `QuickLookClose`,
+`QuickLookHoverCard`, `QuickLookHoverCardTrigger`, `QuickLookHoverCardContent`, and
+`QuickLookHoverCardArrow` element constructors, plus the `QuickLookElement` and
+`QuickLookEvents` types.
 Constructor exports are `undefined` when imported without browser globals.
 
 ### Compose
 
 ```html
-<bl-quick-look class="blue-quick-look">
+<bl-quick-look>
     <bl-quick-look-trigger>
         <button type="button" class="btn blue-btn-soft-secondary" aria-label="Preview project notes">Preview</button>
     </bl-quick-look-trigger>
     <bl-quick-look-backdrop hidden></bl-quick-look-backdrop>
-    <bl-quick-look-content hidden>
+    <bl-quick-look-content class="blue-quick-look" hidden>
         <header class="hstack p-3">
             <div>
                 <bl-quick-look-title as-child>
@@ -2950,12 +2952,80 @@ Use one root per preview and give each trigger an accessible name. Provide a
 title to name the dialog and an accessible name for an icon-only Close button.
 Keep the content and backdrop `hidden` until their elements upgrade.
 
+The backdrop and content render into `document.body` (or the shadow root the
+root lives in), so they inherit no styles from the trigger's context, like a
+heading's `font-size`, and events inside them don't bubble through the
+trigger's ancestors. Set `container="selector"` on `<bl-quick-look>` to render
+them into another element instead. Put classes for the dialog, like
+`blue-quick-look`, on `<bl-quick-look-content>`, not on the root.
+
 The elements use light DOM and ship no visual styles. Consumers control their
 layout and appearance with CSS, including preserving `[hidden] { display: none; }`
 when their own display rules would override it. Parts retain ui-sdk's `data-slot`
 names (such as `dialog-content`) and `data-open`, `data-starting-style`, and
 `data-ending-style` state attributes. The demo's stylesheet is not imported by
 the component module.
+
+### Hover card before opening
+
+By default, hovering the trigger opens the Quick Look right away and covers it.
+When the trigger is a link people should still be able to follow, show a hover
+card first and open the Quick Look from a button inside it. Wrap the link in
+`<bl-quick-look-hover-card-trigger>` (not `<bl-quick-look-trigger>`) and put a
+`<bl-quick-look-trigger>` into `<bl-quick-look-hover-card-content>`. Everything
+else in the hover card is up to you.
+
+```html
+<div>
+    Take a quick look at the
+    <bl-quick-look>
+        <bl-quick-look-hover-card>
+            <bl-quick-look-hover-card-trigger>
+                <a href="https://github.com/bruegmann/blue">Blue repository</a>
+            </bl-quick-look-hover-card-trigger>
+            <bl-quick-look-hover-card-content class="blue-quick-look-hover-card" hidden>
+                <bl-quick-look-trigger>
+                    <button type="button" class="btn btn-sm btn-outline-primary">Quick Look</button>
+                </bl-quick-look-trigger>
+            </bl-quick-look-hover-card-content>
+        </bl-quick-look-hover-card>
+        <bl-quick-look-backdrop hidden></bl-quick-look-backdrop>
+        <bl-quick-look-content class="blue-quick-look" hidden>
+            <header class="hstack p-3">
+                <bl-quick-look-title as-child>
+                    <h2 class="h5 mb-0">bruegmann/blue</h2>
+                </bl-quick-look-title>
+                <bl-quick-look-close>
+                    <button type="button" class="btn-close ms-auto" aria-label="Close preview"></button>
+                </bl-quick-look-close>
+            </header>
+            <div class="bg-body-tertiary d-flex align-items-center justify-content-center">Content</div>
+            <footer class="p-3">Optional Footer</footer>
+        </bl-quick-look-content>
+    </bl-quick-look>
+    or open it on GitHub.
+</div>
+```
+
+- Hovering the link, or focusing it with the keyboard, opens the hover card
+  after 300ms. It closes 300ms after the pointer leaves the link and the card.
+  Set `delay` and `close-delay` on `<bl-quick-look-hover-card>` to change them.
+- Clicking the link follows it. The Quick Look only opens from the trigger in
+  the hover card, which works like any other trigger: hovering it for 500ms
+  opens a hover preview, and clicking it opens the Quick Look right away.
+- Opening the Quick Look closes the hover card. Closing it returns focus to the
+  link.
+- The card opens to the right of the link and flips to the left when there
+  isn't room. `side` (`top`, `right`, `bottom` or `left`), `align`,
+  `side-offset`, `align-offset` and `collision-padding` on
+  `<bl-quick-look-hover-card-content>` position the card. An optional
+  `<bl-quick-look-hover-card-arrow>` points at the link.
+- The card shows `data-starting-style`, `data-ending-style` and `data-side`
+  like ui-sdk's [Hover Card](https://ui-sdk.dev/docs/components/hover-card).
+  The `blue-quick-look-hover-card` class gives it the Blue look.
+
+Touch devices have no hover, so a tap follows the link. Keep the Quick Look's
+content reachable from the page the link goes to.
 
 ### Behavior and API
 
